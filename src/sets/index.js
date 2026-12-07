@@ -16,7 +16,8 @@ const normalize = set => ({
 export const SETS = [weather, days, things, home, animals, farm].map(normalize).sort((a, b) => a.no - b.no);
 export const getSet = id => SETS.find(s => s.id === id);
 
-// Only the first FREE_SETS sets can be played for now; open the site with ?allow=all to unlock everything.
-export const FREE_SETS = 4;
+// Only the first FREE_SETS sets can be played; the rest are shown but locked (popup "not available yet"). ?allow=all unlocks everything.
+// All 6 sets are open now — lower this number to lock the later sets again (e.g. when selling extra sets).
+export const FREE_SETS = 6;
 export const allowAll = () => new URLSearchParams(location.search).get('allow') === 'all';
 export const isUnlocked = set => allowAll() || set.no <= FREE_SETS;

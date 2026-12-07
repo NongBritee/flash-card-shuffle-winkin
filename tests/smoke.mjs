@@ -93,21 +93,28 @@ const takeLog = p => p.evaluate(() => window.__log.splice(0));
   await p.waitForSelector('#menu');
   check((await p.locator('#greet').textContent()).includes('Mia'), 'name can be changed');
 
-  /* ---- locked sets: only the first 2 are playable, ?allow=all opens everything ---- */
+  /* ---- locked sets: only the first FREE_SETS are playable; ?allow=all opens everything ---- */
   console.log('locked sets');
-  const tiles = await p.locator('.setTile').count();
-  check(tiles === SETS.length, `${SETS.length} set tiles shown`);
-  check(await p.locator('.setTile.locked').count() === SETS.length - FREE_SETS && await p.locator('a.setTile').count() === FREE_SETS, `sets 1-${FREE_SETS} playable, the other sets are shown but locked`);
+  check(await p.locator('.setTile').count() === SETS.length, `${SETS.length} set tiles shown`);
+  check(await p.locator('.setTile.locked').count() === SETS.length - FREE_SETS && await p.locator('a.setTile').count() === FREE_SETS,
+    FREE_SETS >= SETS.length ? `all ${SETS.length} sets are open (no locked tiles)` : `sets 1-${FREE_SETS} playable, the other sets are shown but locked`);
   if (shotsDir) await p.screenshot({ path: path.join(shotsDir, 'home.png') });
-  await wait(900);                                             // tiles pop in
-  await p.locator('.setTile.locked').first().click({ force: true });   // aria-disabled (still tappable on purpose: it explains why)
-  check(await p.locator('#popup').isVisible() && (await p.locator('#popup').textContent()).includes('ยังไม่เปิดใช้งาน') && !/#\/\w/.test(await p.evaluate(() => location.hash)),
-    'clicking a locked set shows "ยังไม่เปิดใช้งาน" and does not open it');
-  if (shotsDir) await p.screenshot({ path: path.join(shotsDir, 'locked-popup.png') });
-  await p.click('#popup .done');
-  check(await p.locator('#popup').count() === 0, 'popup closes');
-  await p.goto(base + '#/farm'); await p.waitForSelector('#popup');
-  check(await p.locator('#menu').isVisible() && await p.locator('#table').count() === 0, 'opening a locked set by URL goes back home with the popup');
+  if (FREE_SETS < SETS.length) {                               // lock behaviour (only testable while some set is locked)
+    await wait(900);                                           // tiles pop in
+    await p.locator('.setTile.locked').first().click({ force: true });   // aria-disabled (still tappable on purpose: it explains why)
+    check(await p.locator('#popup').isVisible() && (await p.locator('#popup').textContent()).includes('ยังไม่เปิดใช้งาน') && !/#\/\w/.test(await p.evaluate(() => location.hash)),
+      'clicking a locked set shows "ยังไม่เปิดใช้งาน" and does not open it');
+    if (shotsDir) await p.screenshot({ path: path.join(shotsDir, 'locked-popup.png') });
+    await p.click('#popup .done');
+    check(await p.locator('#popup').count() === 0, 'popup closes');
+    await p.goto(base + `#/${SETS[SETS.length - 1].id}`); await p.waitForSelector('#popup');
+    check(await p.locator('#menu').isVisible() && await p.locator('#table').count() === 0, 'opening a locked set by URL goes back home with the popup');
+  }
+  if (FREE_SETS >= SETS.length) {                              // everything open: the last set must load without ?allow=all
+    await p.goto(base + `#/${SETS[SETS.length - 1].id}`);
+    await p.waitForFunction(() => document.querySelectorAll('#table .card').length === 5);
+    check(await p.locator('#popup').count() === 0, `last set (${SETS[SETS.length - 1].id}) opens by URL without ?allow=all`);
+  }
   await p.goto(base + '?allow=all'); await p.waitForSelector('#menu');
   check(await p.locator('.setTile.locked').count() === 0 && await p.locator('a.setTile').count() === SETS.length, '?allow=all unlocks every set');
 
