@@ -42,12 +42,16 @@ const withName = () => { try { localStorage.setItem('fc.name', 'น้องท�
 // fake speech: log every utterance / clip; `thai` decides whether a Thai voice exists
 const fakeSpeech = arg => {                                       // arg: true/false (Thai voice?) or { thai, blocked }
   const thai = typeof arg === 'object' ? arg.thai : arg, blocked = typeof arg === 'object' && !!arg.blocked;
-  window.__log = []; window.__primed = 0;
+  window.__log = []; window.__spokenInClick = [];
+  // iOS rule: a sequence may only START inside a tap. Mark the task of every click and record where each utterance began.
+  window.__inClick = false;
+  document.addEventListener('click', () => { window.__inClick = true; setTimeout(() => { window.__inClick = false; }, 0); }, true);
   const vs = [{ name: 'Samantha', lang: 'en-US' }].concat(thai ? [{ name: 'Kanya', lang: 'th-TH' }] : []);
   speechSynthesis.getVoices = () => vs;
   speechSynthesis.speak = u => {
-    if (u.volume === 0) { window.__primed++; return; }            // the silent "wake-up" utterance sent on every tap
+    if (u.volume === 0) return;                                    // the silent unlock utterance
     if (blocked) return;                                           // iOS without a fresh tap: nothing starts, nothing ends
+    if (u.text.trim()) window.__spokenInClick.push(window.__inClick);
     if (u.text.trim()) window.__log.push((u.lang.startsWith('th') ? 'th:' : 'en:') + u.text);
     setTimeout(() => { u.onstart && u.onstart(); setTimeout(() => u.onend && u.onend(), 40); }, 10);
   };
@@ -225,7 +229,7 @@ const takeLog = p => p.evaluate(() => window.__log.splice(0));
   check(await p.locator('#thaiWord').isHidden() && await p.locator('#cover').isVisible(), 'new round works after finishing (Thai covered again)');
   await p.close();
 
-  /* ---- iOS-style speech: wake-up on every tap, hint when the browser refuses to speak ---- */
+  /* ---- iOS-style speech: sequences start inside the tap, hint when the browser refuses to speak ---- */
   console.log('iOS-style speech');
   p = await browser.newPage({ viewport: { width: 390, height: 844 } });
   p.on('pageerror', e => errors.push(e.message));
@@ -233,10 +237,10 @@ const takeLog = p => p.evaluate(() => window.__log.splice(0));
   await p.addInitScript(fakeSpeech, true);
   await p.goto(base + '#/weather');
   await wait(2600);
-  const before = await p.evaluate(() => window.__primed);
+  await p.evaluate(() => { window.__spokenInClick.length = 0; });
   await p.locator('#table .card').first().click();
-  check(await p.evaluate(b => window.__primed > b, before), 'every tap wakes the speech engine with a silent utterance');
   await waitIdle(p);
+  check(await p.evaluate(() => window.__spokenInClick[0] === true), 'tapping a face-down card: the first word is spoken inside the tap (iOS allows that)');
   check(await p.locator('#soundHint').count() === 0, 'speech works → no "can\'t hear?" hint');
   // sticker text is centred inside the pink pill (phone size)
   const off = await p.evaluate(() => { const c = document.querySelector('#cover'), r = c.getBoundingClientRect(); const rg = document.createRange(); rg.selectNodeContents(c); const t = rg.getBoundingClientRect(); return Math.abs((t.top + t.bottom) / 2 - (r.top + r.bottom) / 2); });
