@@ -22,14 +22,10 @@ function pickVoice(lang) {
 
 const keep = []; // keep utterances referenced (Chrome GC bug)
 
-// iOS Safari only lets speechSynthesis start from a user gesture. A sequence that begins later (e.g. after the card flips)
-// is silently dropped, so every tap "primes" the engine with a silent utterance, and a sequence that never starts is reported.
+// iOS Safari only lets speechSynthesis START inside a tap handler (later utterances of the same sequence are fine).
+// So the game starts every sequence synchronously in the tap, and a sequence that never starts is reported here.
 const listeners = { spoke: () => {}, blocked: () => {} };
 const onSpeech = (spoke, blocked) => { listeners.spoke = spoke || (() => {}); listeners.blocked = blocked || (() => {}); };
-function prime() {
-  if (!synth || synth.speaking || synth.pending) return;      // already active: nothing to wake up
-  try { const u = new SpeechSynthesisUtterance('.'); u.volume = 0; u.lang = 'en-US'; synth.speak(u); } catch (e) { /* ignore */ }
-}
 
 function say(text, lang = 'en-US', rate = 0.8) {
   return new Promise(resolve => {
@@ -53,11 +49,13 @@ function say(text, lang = 'en-US', rate = 0.8) {
     if (synth.paused) synth.resume();
   });
 }
-function stop() { if (synth) synth.cancel(); try { clip.pause(); } catch (e) {} }
+// cancel() only when something is playing: on iOS a needless cancel() right before speak() can swallow the new utterance
+function stop() { if (synth && (synth.speaking || synth.pending)) synth.cancel(); try { clip.pause(); } catch (e) {} }
 // iOS / Safari: speech must first be started from a user gesture
+let unlocked = false;
 function unlock(clipUrl) {
   unlockClip(clipUrl);
-  prime();
+  if (!unlocked) { unlocked = true; if (synth) { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; synth.speak(u); } }
   ctx();
 }
 const hasThaiVoice = () => !!pickVoice('th-TH');

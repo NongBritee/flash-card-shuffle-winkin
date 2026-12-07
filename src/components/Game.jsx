@@ -126,13 +126,13 @@ export default function Game({ set, name, onHome, onWin }) {
     const left = WORDS.filter(w => !used.has(w.id));
     const w = left[rand(left.length)];          // random word for the chosen card
     patch(key, { word: w, glow: true });
+    openDetail(w, true);        // start spelling right now, inside the tap: iOS only lets speech START from a tap
     await wait(120);
     SFX.flip();
     patch(key, { open: true });
     await wait(750);
     patch(key, { glow: false, done: true });
     busy.current = false;
-    openDetail(w, true);
   }
 
   // 🎲 roulette over the face-down cards
@@ -164,8 +164,7 @@ export default function Game({ set, name, onHome, onWin }) {
     const review = !fromBack && finishedRef.current;   // after finishing, the answer stays revealed
     setDetail(w); setCover(review ? 'off' : 'on'); coverRef.current = review ? 'off' : 'on';
     setThaiShown(review); setThaiKey(0); setBubble(null); setLit(-1);
-    const t = ++token.current;
-    setTimeout(() => { if (t === token.current) (fromBack ? spell : sayWord)(); }, 550);
+    (fromBack ? spell : sayWord)();      // synchronous on purpose (see pick)
   }
 
   function closeDetail() {
